@@ -54,16 +54,30 @@ with st.sidebar:
     st.caption("Manuscript Coaching v3.0")
 
     provider = "vertex_express"
-    api_key = st.secrets.get(
-        "VERTEX_API_KEY", os.environ.get("VERTEX_API_KEY", "")
+    api_key = ""
+    google_books_api_key = ""
+    try:
+        api_key = st.secrets.get("VERTEX_API_KEY", "") or st.secrets.get("GEMINI_API_KEY", "")
+        google_books_api_key = st.secrets.get("GOOGLE_BOOKS_API_KEY", "")
+    except Exception:
+        pass
+
+    if not api_key:
+        api_key = os.environ.get("VERTEX_API_KEY", "") or os.environ.get("GEMINI_API_KEY", "")
+
+    api_key_input = st.text_input(
+        "Gemini / Vertex API Key",
+        value=api_key,
+        type="password",
+        help="Enter your Gemini or Vertex AI API key"
     )
-    google_books_api_key = st.secrets.get(
-        "GOOGLE_BOOKS_API_KEY", os.environ.get("GOOGLE_BOOKS_API_KEY", "")
-    )
+    if api_key_input:
+        api_key = api_key_input
+
     base_url = GEMINI_OPENAI_BASE_URL
 
     if not api_key:
-        st.error("No API key configured. Add VERTEX_API_KEY to Streamlit secrets.")
+        st.warning("⚠️ Enter your API key above to run analysis.")
 
     from knoolz_ai.config import VERTEX_EXPRESS_MODELS
     models = dict(VERTEX_EXPRESS_MODELS)

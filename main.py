@@ -231,11 +231,13 @@ def execute_analysis(payload: AnalysisRequest):
     
     run_chapters = all_chapters
     if payload.narrative_only and section_types:
-        run_chapters = [
+        filtered = [
             c for c, t in zip(all_chapters, section_types) if t == "narrative"
         ]
-        for idx, c in enumerate(run_chapters, 1):
-            c.index = idx
+        if filtered:
+            run_chapters = filtered
+            for idx, c in enumerate(run_chapters, 1):
+                c.index = idx
 
     if not run_chapters:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No narrative chapters available for analysis.")
