@@ -63,14 +63,15 @@ class BookAnalysis:
 def _digest(cards: list[dict]) -> str:
     """Compact story-so-far: full cards for the last 3, one-liners for older."""
     if not cards:
-        return "(first batch — no prior story)"
+        return "(first chapter — no prior story)"
     recent = cards[-DIGEST_MAX_CARDS:]
     lines = []
-    for i, card in enumerate(recent, 1):
-        if i < len(recent) - 3:
-            lines.append(f"Ch{i}: {card.get('summary', '')[:200]}")
+    for idx, card in enumerate(recent):
+        ch_num = card.get("chapter_index") or card.get("index") or (idx + 1)
+        if idx < len(recent) - 3:
+            lines.append(f"Ch{ch_num}: {card.get('summary', '')[:200]}")
         else:
-            lines.append(f"Ch{i}: {json.dumps(card, ensure_ascii=False)}")
+            lines.append(f"Ch{ch_num}: {json.dumps(card, ensure_ascii=False)}")
     return "\n".join(lines)
 
 
@@ -110,26 +111,14 @@ def _save_chapter_cache(fingerprint: str, data: dict) -> None:
 # ---------------------------------------------------------------------------
 
 def _tag_confidence(feedback: dict) -> None:
-    """Inject 'confidence' field into every issue bucket if not already set.
-
-    critical_issues → High
-    craft_suggestions → Medium
-    minor_polish → Low
-    grammar_issues / mechanics → already tagged High by run_mechanics_check
-    """
+    """Inject 'confidence' field into every issue bucket if not already set."""
     for issue in feedback.get("critical_issues", []):
         issue.setdefault("confidence", "High")
     for issue in feedback.get("craft_suggestions", []):
         issue.setdefault("confidence", "Medium")
     for issue in feedback.get("minor_polish", []):
         issue.setdefault("confidence", "Low")
-    # anchored_ai_issues / all_issues composed later — tag at source above
 
-
-# ---------------------------------------------------------------------------
-# Per-chapter worker (runs in thread pool)
-# -------------------------------------------------------------from .config import RunSettings, DIGEST_MAX_CARDS, PROMPT_VERSION, CACHE_DIR, SYSTEM_VERSION, SCENE_CHUNK_WORDS
-from .grouping import group_issues
 
 def _split_into_scene_chunks(text: str, target_words: int = SCENE_CHUNK_WORDS) -> list[tuple[int, int, str]]:
     """Splits chapter text into ~1,500 word scene chunks at paragraph boundaries."""
@@ -195,7 +184,7 @@ def _validate_checklist_issues(feedback: dict) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Per-chapter worker (runs in thread pool)
+# Per-chapter worker
 # ---------------------------------------------------------------------------
 
 def _analyze_one_chapter(
@@ -206,6 +195,7 @@ def _analyze_one_chapter(
     ledger: CostLedger,
     custom_dict: set[str],
     use_cache: bool,
+    language: str = "en",
 ) -> tuple[ChapterAnalysis, bool]:
     """Analyze a single chapter with scene-chunked critical error pass + full craft analysis."""
     from .mechanics import run_mechanics_check
@@ -224,9 +214,8 @@ def _analyze_one_chapter(
             )
             return ca, True
 
-    # ---- System 1: LanguageTool + local rules engine ----------------------
-    mechanical_issues = run_mechanics_check(ch.text, settings.language,
-                                             custom_dict=custom_dict)
+    # ---- System 1: LanguageTool + local rules engine (passes resolved language)
+    mechanical_issues = run_mechanics_check(ch.text, language, custom_dict=custom_dict)
 
     # ---- System 2: Gemini AI pass (meaning & craft) -----------------------
     client = LLMClient(settings, ledger)
@@ -240,6 +229,7 @@ def _analyze_one_chapter(
     data = client.call_json("map", map_system, user)
     feedback = data.get("chapter_feedback", {})
     card = data.get("chapter_card", {})
+    card["chapter_index"] = ch.index
 
     # ---- Scene-Sized Chunking Pass for Critical Errors (Section 4.3) -------
     if ch.word_count > SCENE_CHUNK_WORDS:
@@ -280,7 +270,9 @@ def _analyze_one_chapter(
         + feedback.get("craft_suggestions", [])
         + feedback.get("minor_polish", [])
     )
-    anchored_ai_issues = enforce_trust_guard(ch.text, ch.index, raw_ai_issues)
+    trust_metrics = {}
+    anchored_ai_issues = enforce_trust_guard(ch.text, ch.index, raw_ai_issues, metrics=trust_metrics)
+    feedback["trust_metrics"] = trust_metrics
 
     # ---- Merge System 1 + System 2 ----------------------------------------
     feedback["all_issues"] = mechanical_issues + anchored_ai_issues
@@ -314,10 +306,10 @@ def _analyze_one_chapter(
 
 
 # ---------------------------------------------------------------------------
-# Hybrid batch-parallel map
+# Sequential chapter map execution (guarantees full continuity)
 # ---------------------------------------------------------------------------
 
-def _run_hybrid_map(
+def _run_sequential_map(
     chapters: list[Chapter],
     map_system: str,
     settings: RunSettings,
@@ -325,80 +317,42 @@ def _run_hybrid_map(
     custom_dict: set[str],
     progress: Optional[Callable[[str, float], None]],
     n_total: int,
+    language: str = "en",
 ) -> list[ChapterAnalysis]:
-    """Process chapters in batches of PARALLEL_BATCH_SIZE.
-
-    Batch B receives the digest built from all cards collected in batches
-    0..B-1, preserving continuity context at batch boundaries.
+    """Process chapters sequentially so chapter N receives the complete digest
+    of all preceding chapter cards, guaranteeing full continuity recall.
     """
-
     def tick(msg: str, frac: float) -> None:
         if progress:
             progress(msg, frac)
 
     analyses: list[ChapterAnalysis] = []
     cards_so_far: list[dict] = []
-    n_done = 0
 
-    batches = [
-        chapters[i: i + PARALLEL_BATCH_SIZE]
-        for i in range(0, len(chapters), PARALLEL_BATCH_SIZE)
-    ]
-
-    for batch_idx, batch in enumerate(batches):
+    for i, ch in enumerate(chapters, 1):
         digest = _digest(cards_so_far)
-        batch_label = f"Batch {batch_idx + 1}/{len(batches)}"
+        tick(f"Analyzing Chapter {i}/{n_total}: {ch.title}…", 0.05 + 0.75 * (i - 1) / max(n_total, 1))
 
-        tick(f"{batch_label} — launching {len(batch)} chapters in parallel…",
-             0.05 + 0.75 * n_done / max(n_total, 1))
+        try:
+            ca, was_cached = _analyze_one_chapter(
+                ch, digest, map_system, settings, ledger,
+                custom_dict, settings.use_cache, language=language
+            )
+            cache_note = " (cached)" if was_cached else ""
+            tick(f"✅ Ch {ch.index}: {ch.title}{cache_note}", 0.05 + 0.75 * i / max(n_total, 1))
+        except Exception as exc:
+            tick(f"❌ Ch {ch.index}: {ch.title} failed: {exc}", 0.05 + 0.75 * i / max(n_total, 1))
+            ca = ChapterAnalysis(
+                chapter=ch,
+                feedback={"all_issues": [], "error": str(exc)},
+                card={"chapter_index": ch.index, "summary": f"Chapter {ch.index} failed to analyze."},
+            )
 
-        # Submit all chapters in this batch concurrently
-        futures: dict = {}
-        with ThreadPoolExecutor(max_workers=PARALLEL_BATCH_SIZE) as pool:
-            for ch in batch:
-                fut = pool.submit(
-                    _analyze_one_chapter,
-                    ch, digest, map_system, settings, ledger,
-                    custom_dict, settings.use_cache,
-                )
-                futures[fut] = ch
+        analyses.append(ca)
+        cards_so_far.append(ca.card)
 
-            # Collect results in completion order (not submission order)
-            # then sort by chapter index to maintain story order.
-            batch_results: dict[int, ChapterAnalysis] = {}
-            for fut in as_completed(futures):
-                ch = futures[fut]
-                try:
-                    ca, was_cached = fut.result()
-                    batch_results[ch.index] = ca
-                    n_done += 1
-                    cache_note = " (cached)" if was_cached else ""
-                    tick(
-                        f"{batch_label} — ✅ Ch {ch.index}: {ch.title}{cache_note}",
-                        0.05 + 0.75 * n_done / max(n_total, 1),
-                    )
-                except Exception as exc:
-                    # On error: produce a stub so the pipeline continues
-                    n_done += 1
-                    tick(
-                        f"{batch_label} — ❌ Ch {ch.index}: {ch.title} failed: {exc}",
-                        0.05 + 0.75 * n_done / max(n_total, 1),
-                    )
-                    batch_results[ch.index] = ChapterAnalysis(
-                        chapter=ch,
-                        feedback={"all_issues": [], "error": str(exc)},
-                        card={},
-                    )
-
-        # Re-sort by chapter index and append to running list
-        for ch in batch:
-            ca = batch_results[ch.index]
-            analyses.append(ca)
-            cards_so_far.append(ca.card)
-
-        # Pacing delay between batches (not within — threads handle that)
         import time as _t
-        if settings.call_delay_sec and batch_idx < len(batches) - 1:
+        if settings.call_delay_sec and i < len(chapters):
             _t.sleep(settings.call_delay_sec)
 
     return analyses
@@ -422,20 +376,22 @@ def run_analysis(
     ledger = CostLedger()
     client = LLMClient(settings, ledger)
 
-    # -- Tamil legacy font conversion -----------------------------------------
-    from .tamil_encoding import convert_legacy_to_unicode
-    for ch in chapters:
-        ch.text, _ = convert_legacy_to_unicode(ch.text)
-
     full_text = "\n\n".join(c.text for c in chapters)
 
     language = settings.language
     if language == "auto":
         language = detect_language(full_text)
 
+    # -- Tamil legacy font conversion (strictly gated behind language == 'ta') -
     corrupted, ratio = (False, 0.0)
     if language == "ta":
-        corrupted, ratio = detect_legacy_encoding(full_text)
+        from .tamil_encoding import convert_legacy_to_unicode
+        for ch in chapters:
+            ch.text, converted = convert_legacy_to_unicode(ch.text)
+            if converted:
+                corrupted = True
+        corrupted_detected, ratio = detect_legacy_encoding(full_text)
+        corrupted = corrupted or corrupted_detected
 
     # -- Moderation -----------------------------------------------------------
     moderation = None
@@ -447,25 +403,28 @@ def run_analysis(
         if moderation.get("flag") == "block":
             return BookAnalysis(language, moderation, [], {}, corrupted, ratio, ledger)
 
-    # -- Build custom dictionary from any names already visible in the text ---
-    # (Full dictionary is enriched after MAP via chapter cards in reduce step)
+    # -- Build custom dictionary from MID-SENTENCE proper nouns only ----------
     from .mechanics import build_custom_dictionary
-    # Pre-pass: scan the entire manuscript for capitalised words as seed names
-    import re as _re
-    seed_names = list({
-        w.strip(".,!?;:\"'()[]{}«»“”‘’") for w in full_text.split()
-        if w and w.strip(".,!?;:\"'()[]{}«»“”‘’") and len(w.strip(".,!?;:\"'()[]{}«»“”‘’")) > 1 and w.strip(".,!?;:\"'()[]{}«»“”‘’")[0].isupper()
-    })
-    custom_dict: set[str] = build_custom_dictionary(seed_names)
+    common_stopwords = {"The", "And", "That", "This", "With", "From", "They", "There", "When", "Then", "Where", "Inside", "After", "Before", "Chapter", "Section"}
+    seed_names = set()
+    for ch in chapters:
+        words = ch.text.split()
+        for i, w in enumerate(words):
+            clean_w = w.strip(".,!?;:\"'()[]{}«»“”‘’")
+            if i > 0 and clean_w and clean_w[0].isupper() and len(clean_w) > 2:
+                if clean_w not in common_stopwords:
+                    seed_names.add(clean_w)
 
-    # -- Hybrid batch-parallel MAP -------------------------------------------
+    custom_dict: set[str] = build_custom_dictionary(list(seed_names))
+
+    # -- Sequential Chapter MAP (Guarantees Full Continuity) ------------------
     map_system = prompts.build_map_system(language)
     n = len(chapters)
-    tick("Starting hybrid parallel chapter analysis…", 0.04)
+    tick("Starting sequential chapter analysis…", 0.04)
 
-    analyses = _run_hybrid_map(
+    analyses = _run_sequential_map(
         chapters, map_system, settings, ledger,
-        custom_dict, progress, n
+        custom_dict, progress, n, language=language
     )
 
     # Enrich custom dict with character names extracted from chapter cards

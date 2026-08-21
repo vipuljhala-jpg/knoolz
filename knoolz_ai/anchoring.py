@@ -1,11 +1,5 @@
-"""Trust Guard: Character-level Text Anchoring & Entity Verification.
-
-Fulfills Section 5.1 & Section 11 of the Architecture Spec:
-1. Anchors every issue to exact start/end character offsets in the chapter text.
-2. Drops any issue whose quoted text cannot be anchored in the source text.
-3. Entity Check: Verifies improved versions do not introduce ungrounded entity names.
-"""
 import re
+import unicodedata
 from typing import List, Dict, Any, Tuple, Optional
 
 
@@ -14,65 +8,77 @@ def find_quote_offsets(text: str, quote: str, search_start_hint: int = 0) -> Opt
     if not quote or not text:
         return None
 
-    cleaned_quote = quote.strip()
-    if not cleaned_quote:
+    # NFC normalize both text and quote to eliminate Unicode encoding & diacritic variance
+    norm_text = unicodedata.normalize("NFC", text)
+    norm_quote = unicodedata.normalize("NFC", quote).strip()
+
+    if not norm_quote:
         return None
 
-    # Exact search starting from search_start_hint if provided
-    idx = text.find(cleaned_quote, search_start_hint)
+    # 1. Exact search
+    idx = norm_text.find(norm_quote, search_start_hint)
     if idx == -1 and search_start_hint > 0:
-        idx = text.find(cleaned_quote)
+        idx = norm_text.find(norm_quote)
 
     if idx != -1:
-        return (idx, idx + len(cleaned_quote))
+        return (idx, idx + len(norm_quote))
 
-    # Case-insensitive / whitespace-normalized search
-    escaped = re.escape(cleaned_quote)
+    # 2. Case-insensitive / whitespace-normalized search
+    escaped = re.escape(norm_quote)
     flexible_pattern = re.sub(r"\\\s+", r"\\s+", escaped)
-    match = re.search(flexible_pattern, text[search_start_hint:], re.IGNORECASE)
+    match = re.search(flexible_pattern, norm_text[search_start_hint:], re.IGNORECASE)
     if match:
         s, e = match.span()
         return (search_start_hint + s, search_start_hint + e)
 
-    match = re.search(flexible_pattern, text, re.IGNORECASE)
+    match = re.search(flexible_pattern, norm_text, re.IGNORECASE)
     if match:
         return match.span()
 
-    # Substring anchor search (first 25 chars) - verify exact match inside text slice
-    if len(cleaned_quote) > 15:
-        sub = cleaned_quote[:20]
+    # 3. Substring anchor search (first 20 chars) — snap end offset to word/grapheme boundary
+    if len(norm_quote) > 15:
+        sub = norm_quote[:20]
         escaped_sub = re.escape(sub)
-        sub_match = re.search(escaped_sub, text[search_start_hint:], re.IGNORECASE)
+        sub_match = re.search(escaped_sub, norm_text[search_start_hint:], re.IGNORECASE)
         if not sub_match and search_start_hint > 0:
-            sub_match = re.search(escaped_sub, text, re.IGNORECASE)
+            sub_match = re.search(escaped_sub, norm_text, re.IGNORECASE)
             offset_base = 0
         else:
             offset_base = search_start_hint
 
         if sub_match:
             s = offset_base + sub_match.start()
-            # Try to match end of quote or bound by paragraph
-            e = min(s + len(cleaned_quote), len(text))
-            return (s, e)
+            raw_end = min(s + len(norm_quote), len(norm_text))
+            # Snap end offset to nearest word boundary to avoid slicing mid-grapheme
+            while raw_end < len(norm_text) and norm_text[raw_end].isalnum():
+                raw_end += 1
+            return (s, raw_end)
 
     return None
 
 
-def enforce_trust_guard(chapter_text: str, chapter_id: int, raw_issues: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def enforce_trust_guard(
+    chapter_text: str,
+    chapter_id: int,
+    raw_issues: List[Dict[str, Any]],
+    metrics: Dict[str, Any] | None = None
+) -> List[Dict[str, Any]]:
     """Trust Guard: Verify that every issue's quote actually exists in the chapter text.
 
     If anchored, populates `start`, `end`, `chapter_id`, `status='open'`.
-    If unanchorable, DROPS the issue to protect trust.
+    If unanchorable, DROPS the issue to protect trust and records dropped_count metrics.
     Runs Entity Integrity Check on improved_version to prevent invented character/place names.
     """
     anchored_issues: List[Dict[str, Any]] = []
+    dropped_count = 0
 
     for issue in raw_issues:
         quote = issue.get("quote", "")
         offsets = find_quote_offsets(chapter_text, quote)
 
         if offsets is None:
-            # Cannot anchor quote in source text -> DROP issue per Section 5.1
+            # Cannot anchor quote in source text -> DROP issue per Section 5.1 & track metric
+            dropped_count += 1
             continue
 
         start, end = offsets
@@ -99,6 +105,10 @@ def enforce_trust_guard(chapter_text: str, chapter_id: int, raw_issues: List[Dic
 
         anchored_issues.append(anchored_issue)
 
+    if metrics is not None:
+        metrics["dropped_count"] = dropped_count
+        metrics["total_raw_ai_issues"] = len(raw_issues)
+
     return anchored_issues
 
 
@@ -107,7 +117,6 @@ def verify_entity_integrity(source_text: str, improved_version: str) -> bool:
     if not improved_version:
         return True
 
-    # Extract capitalized proper nouns from improved version (excluding start of sentence)
     words = improved_version.split()
     improved_entities = {
         w.strip(".,!?:;\"'") for i, w in enumerate(words)
@@ -116,9 +125,7 @@ def verify_entity_integrity(source_text: str, improved_version: str) -> bool:
 
     source_words = set(source_text.split())
     for entity in improved_entities:
-        # Check if entity or part of it exists in source text
         if entity not in source_words and not any(entity.lower() in sw.lower() for sw in source_words):
-            # Check if it's a common English/Tamil word
             if entity.lower() not in {"the", "and", "that", "this", "with", "from", "they", "there", "when", "then", "where"}:
                 return False
     return True

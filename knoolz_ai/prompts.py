@@ -96,9 +96,9 @@ genuine strengths. Encouraging-coach tone throughout.
 """
 
 # ---------------------------------------------------------------------------
-# Grammar vs meaning vs mechanics directive (Two-System Rule)
+# Grammar vs meaning vs mechanics directive (Language-Conditional Rule)
 # ---------------------------------------------------------------------------
-GRAMMAR_DIRECTIVE = """
+GRAMMAR_DIRECTIVE_EN = """
 SYSTEM SEPARATION RULE — CRITICAL INSTRUCTION:
 Do NOT report spelling, typos, spacing or punctuation mechanics — a separate rules engine system handles those.
 Report ONLY meaning-level errors (subject-verb agreement, tense breaks, point of view shifts, timeline contradictions, character name/detail inconsistencies) and craft issues.
@@ -125,6 +125,34 @@ SEPARATE BUCKETS IN OUTPUT:
 - "craft_suggestions": MAXIMUM 5 — most impactful writing technique coaching suggestions.
 - "minor_polish": up to 8 examples — minor awkward phrasing or flow polish suggestions.
 """
+
+GRAMMAR_DIRECTIVE_TA = """
+TAMIL EVALUATION & SPELLING MANDATE — CRITICAL INSTRUCTION:
+Because surface-level rules engines lack full Tamil spelling dictionaries, YOU ARE RESPONSIBLE for evaluating BOTH surface mechanics (spelling errors, typos, word boundaries, grammar) and deep literary craft in Tamil.
+- Quote the EXACT Tamil passage for every flagged issue.
+- Do NOT replace common everyday English loanwords written in Tamil script (பஸ், ஸ்கூல், ஃபோன், டீ) with archaic or Sanskritized forms — preserve the author's natural voice.
+
+CULTURAL REGISTER RULE — CRITICAL INSTRUCTION:
+Do NOT flag or alter regional dialects, spoken Tamil idioms, or intentional register choices. Flag a term ONLY if it is a genuine typo or grammatical error in its context.
+
+CHECKLIST VALIDATION — Check this chapter against EVERY item:
+1. TENSE - is the tense consistent throughout?
+2. POV - does the point of view stay with one character?
+3. NAMES - are character/place names spelled as before?
+4. TIMELINE - does the time sequence fit earlier chapters?
+5. FACTS - anything contradicting the story-so-far notes?
+6. DIALOGUE - is dialogue attribution clear and punctuated?
+
+Report pass or fail for each item in the "checklist" object. If fail, add the exact issue to "critical_issues" with the exact quote.
+
+SEPARATE BUCKETS IN OUTPUT:
+- "critical_issues": NO LIMIT — list every spelling, grammar, continuity, tense, or POV error with exact quote.
+- "craft_suggestions": MAXIMUM 5 — most impactful Tamil writing technique coaching suggestions.
+- "minor_polish": up to 8 examples — minor awkward phrasing or flow polish suggestions.
+"""
+
+GRAMMAR_DIRECTIVE = GRAMMAR_DIRECTIVE_EN
+
 
 # ---------------------------------------------------------------------------
 # Chapter card (the book's memory)
@@ -175,7 +203,7 @@ Return ONLY valid JSON (no markdown fences), exactly:
       "FACTS": {{"pass": true|false, "note": "..."}},
       "DIALOGUE": {{"pass": true|false, "note": "..."}}
     }},
-    "critical_issues": [{{"quote": "...", "issue": "...", "category": "Continuity|Grammar|Tense|POV", "severity": "Must fix", "fix": "..."}}],
+    "critical_issues": [{{"quote": "...", "issue": "...", "category": "Continuity|Grammar|Tense|POV|Spelling", "severity": "Must fix", "fix": "..."}}],
     "craft_suggestions": [{{"quote": "...", "principle": "...", "why": "...",
                             "technique": "...", "improved_version": "...",
                             "severity": "high|medium|polish"}}],
@@ -275,11 +303,12 @@ platform open to general audiences. Classify the excerpt. Return ONLY JSON:
 
 def build_map_system(language: str) -> str:
     directive = LANGUAGE_DIRECTIVES.get(language, LANGUAGE_DIRECTIVES["en"])
+    grammar_dir = GRAMMAR_DIRECTIVE_TA if language == "ta" else GRAMMAR_DIRECTIVE_EN
     return MAP_SYSTEM.format(
         language_directive=directive,
         craft_rubric=CRAFT_RUBRIC,
         suggestion_format=SUGGESTION_FORMAT,
-        grammar_directive=GRAMMAR_DIRECTIVE,
+        grammar_directive=grammar_dir,
         card_spec=CHAPTER_CARD_SPEC,
     )
 

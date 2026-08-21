@@ -4,34 +4,44 @@ Supports detection and conversion for Bamini, TSCII, and TAB encoded Tamil manus
 """
 import re
 
-# Comprehensive Bamini to Unicode mapping
+# Corrected, sorted Bamini to Unicode mapping (longest patterns first, no duplicate keys)
 BAMINI_MAP = [
-    ("nrh", "சொ"), ("nrh", "சோ"), ("nrs", "செ"), ("nr", "சே"), ("rh", "சா"), ("r", "ச"),
-    ("nkh", "கொ"), ("nkh", "கோ"), ("nks", "கெ"), ("nk", "கே"), ("kh", "கா"), ("k", "க"),
-    ("ngh", "ஞொ"), ("ngh", "ஞோ"), ("ngs", "ஞெ"), ("ng", "ஞே"), ("gh", "ஞா"), ("g", "ஞ"),
-    ("nth", "தொ"), ("nth", "தோ"), ("nts", "தெ"), ("nt", "தே"), ("th", "தா"), ("t", "த"),
-    ("nnh", "நொ"), ("nnh", "நோ"), ("nns", "நெ"), ("nn", "நே"), ("nh", "நா"), ("n", "ந"),
-    ("nph", "பொ"), ("nph", "போ"), ("nps", "பெ"), ("np", "பே"), ("ph", "பா"), ("p", "ப"),
-    ("nmh", "மொ"), ("nmh", "மோ"), ("nms", "மெ"), ("nm", "மே"), ("mh", "மா"), ("m", "ம"),
-    ("nyh", "யொ"), ("nyh", "யோ"), ("nys", "யெ"), ("ny", "யே"), ("yh", "யா"), ("y", "ய"),
-    ("nrh", "ரொ"), ("nrh", "ரோ"), ("nrs", "ரெ"), ("nr", "ரே"), ("rh", "ரா"), ("r", "ர"),
-    ("nlh", "லொ"), ("nlh", "லோ"), ("nls", "லெ"), ("nl", "லே"), ("lh", "லா"), ("l", "ல"),
-    ("nvh", "வொ"), ("nvh", "வோ"), ("nvs", "வெ"), ("nv", "வே"), ("vh", "வா"), ("v", "வ"),
-    ("nzh", "ழொ"), ("nzh", "ழோ"), ("nzs", "ழெ"), ("nz", "ழே"), ("zh", "ழா"), ("z", "ழ"),
-    ("nLh", "ளொ"), ("nLh", "ளோ"), ("nLs", "ளெ"), ("nL", "ளே"), ("Lh", "ளா"), ("L", "ள"),
-    ("nRh", "றொ"), ("nRh", "றோ"), ("nRs", "றெ"), ("nR", "றே"), ("Rh", "றா"), ("R", "ற"),
-    ("nNh", "னொ"), ("nNh", "னோ"), ("nNs", "னெ"), ("nN", "னே"), ("Nh", "னா"), ("N", "ன"),
+    ("nrh", "சொ"), ("nrs", "செ"), ("nkh", "கொ"), ("nks", "கெ"),
+    ("ngh", "ஞொ"), ("ngs", "ஞெ"), ("nth", "தொ"), ("nts", "தெ"),
+    ("nnh", "நொ"), ("nns", "நெ"), ("nph", "பொ"), ("nps", "பெ"),
+    ("nmh", "மொ"), ("nms", "மெ"), ("nyh", "யொ"), ("nys", "யெ"),
+    ("nlh", "லொ"), ("nls", "லெ"), ("nvh", "வொ"), ("nvs", "வெ"),
+    ("nzh", "ழொ"), ("nzs", "ழெ"), ("nLh", "ளொ"), ("nLs", "ளெ"),
+    ("nRh", "றொ"), ("nRs", "றெ"), ("nNh", "னொ"), ("nNs", "னெ"),
+    ("nk", "கே"), ("kh", "கா"), ("ng", "ஞே"), ("gh", "ஞா"),
+    ("nt", "தே"), ("th", "தா"), ("nn", "நே"), ("nh", "நா"),
+    ("np", "பே"), ("ph", "பா"), ("nm", "மே"), ("mh", "மா"),
+    ("ny", "யே"), ("yh", "யா"), ("nr", "சே"), ("rh", "சா"),
+    ("nl", "லே"), ("lh", "லா"), ("nv", "வே"), ("vh", "வா"),
+    ("nz", "ழே"), ("zh", "ழா"), ("nL", "ளே"), ("Lh", "ளா"),
+    ("nR", "றே"), ("Rh", "றா"), ("nN", "னே"), ("Nh", "னா"),
 ]
 
 
 def is_bamini_encoded(text: str) -> bool:
-    """Check if text contains characteristic Bamini legacy encoding patterns."""
+    """Check if text contains characteristic Bamini legacy encoding patterns.
+
+    Guards against English prose false positives (e.g. 'thanks', 'wants', 'points').
+    """
     sample = text[:10000]
     if not sample:
         return False
-    bamini_patterns = [r"nk[sa]", r"np[sa]", r"nt[sa]", r"nr[sa]", r"nrh"]
-    matches = sum(len(re.findall(p, sample)) for p in bamini_patterns)
-    return matches > 5
+
+    # Check if text contains any actual Tamil characters already (standard UTF-8)
+    if any("\u0b80" <= c <= "\u0bff" for c in sample[:200]):
+        return False
+
+    # Specific multi-character Bamini ligature patterns (rare in natural English)
+    bamini_markers = [r"\b[a-z]*nrh\b", r"\b[a-z]*nks\b", r"\b[a-z]*nps\b", r"\b[a-z]*nLh\b", r"\b[a-z]*nRs\b"]
+    matches = sum(len(re.findall(p, sample, re.IGNORECASE)) for p in bamini_markers)
+
+    # Must have significant matches of true Bamini ligatures
+    return matches > 15
 
 
 def convert_bamini_to_unicode(text: str) -> str:

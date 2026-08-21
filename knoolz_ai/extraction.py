@@ -38,6 +38,14 @@ _HEADING_RE = re.compile(
 _NUMERIC_HEADING_RE = re.compile(r"^\s*\d{1,3}\.?\s*$", re.MULTILINE)
 
 
+def unspace_text(text: str) -> str:
+    """Fix PDF kerning-space destruction (e.g. 'A r t h u r  s t e p p e d')."""
+    if not text:
+        return ""
+    # Collapses single-spaced character sequences (e.g. "A r t h u r") into words
+    return re.sub(r"\b(?:[A-Za-z]\s+){3,}[A-Za-z]\b", lambda m: m.group(0).replace(" ", ""), text)
+
+
 def extract_text(filename: str, data: bytes) -> str:
     """Extract plain text from an uploaded DOCX / PDF / TXT / EPUB file."""
     name = filename.lower()
@@ -45,7 +53,15 @@ def extract_text(filename: str, data: bytes) -> str:
         import docx  # python-docx
 
         doc = docx.Document(io.BytesIO(data))
-        return "\n".join(p.text for p in doc.paragraphs)
+        lines = [p.text for p in doc.paragraphs if p.text]
+        # Also extract table text
+        for table in doc.tables:
+            for row in table.rows:
+                row_txt = " | ".join(cell.text.strip() for cell in row.cells if cell.text.strip())
+                if row_txt:
+                    lines.append(row_txt)
+        return "\n".join(lines)
+
     if name.endswith(".pdf"):
         from pypdf import PdfReader
 
@@ -58,7 +74,7 @@ def extract_text(filename: str, data: bytes) -> str:
                 "Production route: OCR via a vision model. For the demo, "
                 "please upload a text PDF, DOCX, TXT, or EPUB."
             )
-        return text
+        return unspace_text(text)
     if name.endswith((".txt", ".md")):
         return data.decode("utf-8", errors="replace")
     if name.endswith(".epub"):
@@ -68,12 +84,6 @@ def extract_text(filename: str, data: bytes) -> str:
 
 def _extract_epub_text(data: bytes) -> str:
     """Extract and clean plain text from an EPUB binary buffer."""
-    import warnings
-    import ebooklib
-    from ebooklib import epub
-    from bs4 import BeautifulSoup
-
-    # Suppress non-critical ebooklib XML parsing warnings
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         book = epub.read_epub(io.BytesIO(data))

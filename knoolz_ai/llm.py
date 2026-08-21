@@ -90,7 +90,9 @@ class LLMClient:
                   max_tokens: int = 8000) -> dict:
         model = self.settings.models[tier]
         key = _cache_key(PROMPT_VERSION, self.provider, model, system, user)
-        if self.settings.use_cache and os.path.exists(_cache_path(key)):
+        bypass = getattr(self.settings, "force_bypass_cache", False)
+
+        if self.settings.use_cache and not bypass and os.path.exists(_cache_path(key)):
             with open(_cache_path(key), encoding="utf-8") as f:
                 data = json.load(f)
             self.ledger.add(CallRecord(tier, model, 0, 0, 0.0, True, 0.0))
@@ -98,9 +100,16 @@ class LLMClient:
 
         t0 = time.time()
         if self.provider == "vertex_express":
-            raw, in_tok, out_tok = self._genai_chat(model, system, user, max_tokens)
+            raw, in_tok, out_tok, finish_reason = self._genai_chat(model, system, user, max_tokens)
         else:
-            raw, in_tok, out_tok = self._openai_chat(model, system, user, max_tokens)
+            raw, in_tok, out_tok, finish_reason = self._openai_chat(model, system, user, max_tokens)
+
+        # If truncated due to max_tokens ceiling, retry once with increased max_tokens ceiling instead of repairing truncated JSON
+        if finish_reason in ["length", "MAX_TOKENS"] and max_tokens < 16000:
+            if self.provider == "vertex_express":
+                raw, in_tok, out_tok, _ = self._genai_chat(model, system, user, 16000)
+            else:
+                raw, in_tok, out_tok, _ = self._openai_chat(model, system, user, 16000)
 
         clean_raw = _strip_fences(raw)
         try:
@@ -131,9 +140,12 @@ class LLMClient:
             messages=[{"role": "system", "content": system},
                       {"role": "user", "content": user}]))
         u = resp.usage
-        return (resp.choices[0].message.content or "",
+        choice = resp.choices[0] if resp.choices else None
+        finish_reason = getattr(choice, "finish_reason", "stop") or "stop"
+        return (choice.message.content if choice else "",
                 getattr(u, "prompt_tokens", 0) or 0,
-                getattr(u, "completion_tokens", 0) or 0)
+                getattr(u, "completion_tokens", 0) or 0,
+                finish_reason)
 
     def _genai_chat(self, model, system, user, max_tokens):
         cfg = self._genai.types.GenerateContentConfig(
@@ -147,7 +159,13 @@ class LLMClient:
         um = getattr(resp, "usage_metadata", None)
         in_tok = getattr(um, "prompt_token_count", 0) or 0
         out_tok = getattr(um, "candidates_token_count", 0) or 0
-        return (resp.text or "", in_tok, out_tok)
+
+        finish_reason = "stop"
+        if getattr(resp, "candidates", None) and resp.candidates:
+            cand = resp.candidates[0]
+            finish_reason = str(getattr(cand, "finish_reason", "STOP")).lower()
+
+        return (resp.text or "", in_tok, out_tok, finish_reason)
 
     @staticmethod
     def _call_with_backoff(fn, max_retries: int = 6):

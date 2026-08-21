@@ -46,8 +46,33 @@ PLANTED_ERRORS_EN = [
 ]
 
 
+SAMPLE_CLEAN_TAMIL_CHAPTER = """
+அத்தியாயம் 1: கடற்கரை வெளிச்சவீடு
+
+அருண் கடற்கரையின் பாறைப் பாலம் மீது நடந்தான். குளிர்ந்த காற்று அவனது முகத்தில் அடித்தது. முப்பது ஆண்டுகளாக அவன் இந்த விளக்கை தனியாக பராமரித்து வருகிறான்.
+
+விளக்கு அறையின் உள்ளே கடிகாரம் சீராக இயங்கியது. அருண் கடிகாரத்தைப் பார்த்து நேரத்தைக் குறித்தான்: சரியாக நள்ளிரவு 12 மணி.
+"""
+
+PLANTED_ERRORS_TA = [
+    {"type": "tense", "severity": "major", "quote": "அருண் நடக்கிறான்", "description": "Tense break to present tense"},
+    {"type": "names", "severity": "major", "quote": "கார்த்திக் கடிகாரத்தைப் பார்த்து", "description": "Name swap from Arun to Karthik"},
+    {"type": "pov", "severity": "major", "quote": "நான் பராமரித்து வருகிறேன்", "description": "POV break to first person"},
+    {"type": "timeline", "severity": "major", "quote": "காலை 6 மணி வெயிலில்", "description": "Timeline contradiction"},
+]
+
+
 def create_seeded_test_chapter(language: str = "en") -> tuple[Chapter, List[Dict[str, Any]]]:
-    """Returns a test chapter injected with 20 known errors and the ground truth list of planted errors."""
+    """Returns a test chapter injected with known errors and the ground truth list of planted errors for English or Tamil."""
+    if language == "ta":
+        text = SAMPLE_CLEAN_TAMIL_CHAPTER
+        text = text.replace("அருண் கடற்கரையின் பாறைப் பாலம் மீது நடந்தான்", "அருண் நடக்கிறான்")
+        text = text.replace("அருண் கடிகாரத்தைப் பார்த்து", "கார்த்திக் கடிகாரத்தைப் பார்த்து")
+        text = text.replace("அவன் இந்த விளக்கை தனியாக பராமரித்து வருகிறான்", "நான் பராமரித்து வருகிறேன்")
+        text = text.replace("சரியாக நள்ளிரவு 12 மணி.", "காலை 6 மணி வெயிலில்.")
+        chapter = Chapter(index=1, title="அத்தியாயம் 1: சோதனை", text=text)
+        return chapter, PLANTED_ERRORS_TA
+
     text = SAMPLE_CLEAN_ENGLISH_CHAPTER
     text = text.replace("Arthur stepped onto the granite balcony", "Arthur steps onto the granite balcony")
     text = text.replace("Arthur checked the fuel reservoir", "David checked the fuel reservoir")
@@ -107,6 +132,7 @@ def run_proof_test(settings: RunSettings) -> Dict[str, Any]:
 
     return {
         "status": "PASSED" if passed else "FAILED (GATE BLOCKED)",
+        "language": settings.language,
         "major_recall": round(recall * 100, 1),
         "major_caught": found_major_count,
         "major_total": len(major_errors),
