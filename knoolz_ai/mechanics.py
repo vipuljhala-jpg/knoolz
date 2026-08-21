@@ -155,6 +155,7 @@ def check_languagetool_server(
 
                     msg = match.get("message", "Mechanics issue")
                     rule_cat = match.get("rule", {}).get("category", {}).get("name", "Grammar")
+                    issue_type = str(match.get("rule", {}).get("issueType", "")).lower()
                     replacements = [
                         r.get("value") for r in match.get("replacements", [])
                         if r.get("value")
@@ -163,9 +164,11 @@ def check_languagetool_server(
 
                     category = (
                         "Spelling"
-                        if "TYPO" in match.get("rule", {}).get("issueType", "").upper()
+                        if issue_type == "misspelling" or "spell" in issue_type
+                        else "Formatting"
+                        if issue_type == "typographical" or "formatting" in rule_cat.lower()
                         else "Punctuation"
-                        if "PUNCTUATION" in rule_cat.upper()
+                        if "punctuation" in rule_cat.lower()
                         else "Grammar"
                     )
 
@@ -228,6 +231,7 @@ def check_languagetool_api(
 
                     msg = match.get("message", "Mechanics issue")
                     rule_cat = match.get("rule", {}).get("category", {}).get("name", "Grammar")
+                    issue_type = str(match.get("rule", {}).get("issueType", "")).lower()
                     replacements = [
                         r.get("value") for r in match.get("replacements", [])
                         if r.get("value")
@@ -236,9 +240,11 @@ def check_languagetool_api(
 
                     category = (
                         "Spelling"
-                        if "TYPO" in match.get("rule", {}).get("issueType", "").upper()
+                        if issue_type == "misspelling" or "spell" in issue_type
+                        else "Formatting"
+                        if issue_type == "typographical" or "formatting" in rule_cat.lower()
                         else "Punctuation"
-                        if "PUNCTUATION" in rule_cat.upper()
+                        if "punctuation" in rule_cat.lower()
                         else "Grammar"
                     )
 
@@ -338,10 +344,16 @@ def run_mechanics_check(
     # 3. Fallback: LanguageTool online API if local server returned nothing
     if not local_lt_issues:
         api_issues = check_languagetool_api(text, language, custom_dict=custom_dict)
-        existing_quotes = {i.quote for i in issues}
-        for ai in api_issues:
-            if ai.quote not in existing_quotes:
-                issues.append(ai)
+        issues.extend(api_issues)
+
+    # 4. Deduplicate across local rules and LanguageTool by (start, end, category)
+    deduped_issues = []
+    seen_spans = set()
+    for iss in issues:
+        span_key = (iss.start, iss.end, iss.category)
+        if span_key not in seen_spans:
+            seen_spans.add(span_key)
+            deduped_issues.append(iss)
 
     return [
         {
@@ -357,5 +369,5 @@ def run_mechanics_check(
             "auto_fixable": iss.auto_fixable,
             "status": "open",
         }
-        for iss in issues
+        for iss in deduped_issues
     ]

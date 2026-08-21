@@ -153,7 +153,7 @@ def _split_into_scene_chunks(text: str, target_words: int = SCENE_CHUNK_WORDS) -
     return chunks
 
 
-def _validate_checklist_issues(feedback: dict) -> None:
+def _validate_checklist_issues(feedback: dict, ch_text: str = "") -> None:
     """Enforces checklist cross-validation: ensures failed checklist items produce critical issue entries."""
     checklist = feedback.get("checklist", {})
     critical = feedback.setdefault("critical_issues", [])
@@ -175,8 +175,13 @@ def _validate_checklist_issues(feedback: dict) -> None:
                 for i in critical
             )
             if not has_matching:
+                valid_quote = ch_text[:80].strip() if (ch_text and ch_text[:80].strip() in ch_text) else note[:50]
+                for existing in critical:
+                    if existing.get("quote") and existing.get("quote") in ch_text:
+                        valid_quote = existing["quote"]
+                        break
                 critical.append({
-                    "quote": note[:100],
+                    "quote": valid_quote,
                     "issue": f"{cat_key} Check Failed: {note}",
                     "category": cat_map.get(cat_key, "Grammar"),
                     "severity": "Must fix",

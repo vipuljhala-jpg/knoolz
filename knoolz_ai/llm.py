@@ -104,8 +104,12 @@ class LLMClient:
         else:
             raw, in_tok, out_tok, finish_reason = self._openai_chat(model, system, user, max_tokens)
 
-        # If truncated due to max_tokens ceiling, retry once with increased max_tokens ceiling instead of repairing truncated JSON
+        # If truncated due to max_tokens ceiling, record initial call tokens and retry once with increased ceiling
         if ("max_tokens" in finish_reason or "length" in finish_reason or finish_reason in ["length", "max_tokens"]) and max_tokens < 16000:
+            self.ledger.add(CallRecord(tier, model, in_tok, out_tok,
+                                       time.time() - t0, False,
+                                       _price(model, in_tok, out_tok)))
+            t0 = time.time()
             if self.provider == "vertex_express":
                 raw, in_tok, out_tok, _ = self._genai_chat(model, system, user, 16000)
             else:

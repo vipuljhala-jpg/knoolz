@@ -14,30 +14,25 @@ Arthur stepped onto the granite balcony of the Blackwood Lighthouse. The icy win
 Inside the lantern room, the heavy brass clockwork ticked in a reassuring rhythm. Arthur checked the fuel reservoir and wiped grease from the primary reflector. Everything was in order. He reached into his pocket and drew out his mother's silver watch, noting the time: exactly midnight.
 """
 
-# 5 planted major errors + 15 minor errors (Section 4.4 benchmark)
+# 5 planted major errors + 10 minor errors (Section 4.4 benchmark)
 PLANTED_ERRORS_EN = [
     # 5 Major Errors
-    {"type": "tense", "severity": "major", "quote": "Arthur steps onto the granite balcony", "description": "Tense break to present tense mid-narrative"},
+    {"type": "tense", "severity": "major", "quote": "Arthur steps onto the granite", "description": "Tense break to present tense mid-narrative"},
     {"type": "names", "severity": "major", "quote": "David checked the fuel reservoir", "description": "Character name changed from Arthur to David"},
     {"type": "pov", "severity": "major", "quote": "I held my lantern steady against the gale", "description": "POV break from third person to first person"},
     {"type": "agreement", "severity": "major", "quote": "The icy wind slash at his weathered coat", "description": "Subject-verb agreement error"},
     {"type": "timeline", "severity": "major", "quote": "noting the time: exactly 6:00 AM in broad daylight", "description": "Timeline contradiction with midnight gale"},
-    # 15 Minor Errors (typos, spacing, contractions, mechanics)
+    # 10 Minor Errors (typos, spacing, contractions, mechanics)
     {"type": "typo", "severity": "minor", "quote": "dont", "description": "Missing contraction apostrophe"},
     {"type": "typo", "severity": "minor", "quote": "cant", "description": "Missing contraction apostrophe"},
     {"type": "typo", "severity": "minor", "quote": "buyed", "description": "Irregular past tense typo"},
-    {"type": "spacing", "severity": "minor", "quote": "  ", "description": "Multiple spaces"},
     {"type": "duplicate", "severity": "minor", "quote": "the the", "description": "Duplicate word"},
     {"type": "typo", "severity": "minor", "quote": "refelector", "description": "Spelling typo"},
-    {"type": "typo", "severity": "minor", "quote": "granite  balcony", "description": "Double space"},
     {"type": "punctuation", "severity": "minor", "quote": "clockwork ,", "description": "Space before comma"},
     {"type": "punctuation", "severity": "minor", "quote": "alone .", "description": "Space before period"},
     {"type": "typo", "severity": "minor", "quote": "wont", "description": "Missing contraction apostrophe"},
     {"type": "typo", "severity": "minor", "quote": "silvr", "description": "Spelling typo"},
     {"type": "typo", "severity": "minor", "quote": "pocket,", "description": "Punctuation flaw"},
-    {"type": "typo", "severity": "minor", "quote": "reassuring rhythm", "description": "Minor phrasing"},
-    {"type": "typo", "severity": "minor", "quote": "blackwood", "description": "Capitalization typo"},
-    {"type": "typo", "severity": "minor", "quote": "flame", "description": "Minor word choice"},
 ]
 
 

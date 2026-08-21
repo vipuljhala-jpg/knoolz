@@ -122,8 +122,12 @@ def _extract_epub_text(data: bytes) -> str:
 
     return "\n\n".join(text_parts)
 
+import unicodedata
+
+
 def clean_text(raw: str) -> str:
-    text = raw.replace("\r\n", "\n").replace("\r", "\n")
+    text = unicodedata.normalize("NFC", raw)
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = re.sub(r"[ \t]+", " ", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()
@@ -227,9 +231,9 @@ def detect_language(text: str) -> str:
 import re as _re
 
 _LEGACY_PATTERNS = [
-    _re.compile(r"ஹ[கசடதநபமயரலவஜ]"),   # stray ஹ prefix
-    _re.compile(r"நோ"),                    # ா mis-encoded as நோ
-    _re.compile(r"ண[கசடதனபமயரலவ]"),      # ை mis-encoded as ண before consonant
+    _re.compile(r"ஹ[கசடதநபமயரலவஜ]"),   # stray ஹ prefix (garbled Bamini/TSCII artifact)
+    _re.compile(r"ண[கசடதனபமயரலவ]"),      # garbled ை prefix before consonant
+    _re.compile(r"[஀-ஂஃ]\s+[஀-ஂஃ]"),     # floating isolated diacritics
 ]
 
 
@@ -238,6 +242,7 @@ def detect_legacy_encoding(text: str) -> tuple[bool, float]:
     sample = text[:20000]
     if len(sample) < 200:
         return (False, 0.0)
-    markers = sum(len(p.findall(sample)) for p in _LEGACY_PATTERNS)
-    ratio = markers / len(sample) * 100
-    return (ratio > 0.5, round(ratio, 2))
+    hits = [len(p.findall(sample)) for p in _LEGACY_PATTERNS]
+    families = sum(1 for h in hits if h > 0)
+    ratio = sum(hits) / len(sample) * 100
+    return (families >= 2 and ratio > 2.0, round(ratio, 2))
