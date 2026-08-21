@@ -23,6 +23,7 @@ from typing import Callable, Optional
 
 from .config import RunSettings, DIGEST_MAX_CARDS, PROMPT_VERSION, CACHE_DIR, SYSTEM_VERSION, SCENE_CHUNK_WORDS
 from .extraction import Chapter, detect_language, detect_legacy_encoding
+from .grouping import group_issues
 from .llm import LLMClient, CostLedger
 from . import prompts
 
@@ -280,7 +281,7 @@ def _analyze_one_chapter(
     feedback["anchored_ai_issues"] = anchored_ai_issues
 
     # ---- Populate grammar_issues schema harmonization for API ------------
-    grammar_cats = {"spelling", "punctuation", "grammar", "formatting", "tense"}
+    grammar_cats = {"spelling", "punctuation", "grammar", "formatting", "tense", "continuity", "pov"}
     grammar_issues_list = [
         {
             "quote": iss.get("quote", ""),
@@ -405,15 +406,16 @@ def run_analysis(
 
     # -- Build custom dictionary from MID-SENTENCE proper nouns only ----------
     from .mechanics import build_custom_dictionary
-    common_stopwords = {"The", "And", "That", "This", "With", "From", "They", "There", "When", "Then", "Where", "Inside", "After", "Before", "Chapter", "Section"}
     seed_names = set()
     for ch in chapters:
         words = ch.text.split()
-        for i, w in enumerate(words):
-            clean_w = w.strip(".,!?;:\"'()[]{}«»“”‘’")
-            if i > 0 and clean_w and clean_w[0].isupper() and len(clean_w) > 2:
-                if clean_w not in common_stopwords:
-                    seed_names.add(clean_w)
+        for i in range(1, len(words)):
+            prev = words[i - 1].rstrip('"\'')
+            if prev and prev[-1] in '.!?':
+                continue  # Sentence-initial token after sentence-ending punctuation -> skip
+            w = words[i].strip(".,!?;:\"'()[]{}«»“”‘’")
+            if w and len(w) > 2 and w[0].isupper():
+                seed_names.add(w)
 
     custom_dict: set[str] = build_custom_dictionary(list(seed_names))
 

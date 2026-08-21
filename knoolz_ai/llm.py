@@ -105,7 +105,7 @@ class LLMClient:
             raw, in_tok, out_tok, finish_reason = self._openai_chat(model, system, user, max_tokens)
 
         # If truncated due to max_tokens ceiling, retry once with increased max_tokens ceiling instead of repairing truncated JSON
-        if finish_reason in ["length", "MAX_TOKENS"] and max_tokens < 16000:
+        if ("max_tokens" in finish_reason or "length" in finish_reason or finish_reason in ["length", "max_tokens"]) and max_tokens < 16000:
             if self.provider == "vertex_express":
                 raw, in_tok, out_tok, _ = self._genai_chat(model, system, user, 16000)
             else:
@@ -201,9 +201,9 @@ class LLMClient:
         sysmsg = ("Fix the following into strictly valid JSON. "
                   "Preserve all content. Return ONLY the JSON.")
         if self.provider == "vertex_express":
-            raw, i, o = self._genai_chat(model, sysmsg, broken[:60000], 8000)
+            raw, i, o, _ = self._genai_chat(model, sysmsg, broken[:60000], 8000)
         else:
-            raw, i, o = self._openai_chat(model, sysmsg, broken[:60000], 8000)
+            raw, i, o, _ = self._openai_chat(model, sysmsg, broken[:60000], 8000)
         clean = _strip_fences(raw)
         try:
             return json.loads(clean, strict=False), (i, o)

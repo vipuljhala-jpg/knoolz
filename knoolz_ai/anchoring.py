@@ -3,6 +3,12 @@ import unicodedata
 from typing import List, Dict, Any, Tuple, Optional
 
 
+def _is_combining_or_mark(char: str) -> bool:
+    if not char:
+        return False
+    return unicodedata.combining(char) != 0 or unicodedata.category(char) in ("Mc", "Mn")
+
+
 def find_quote_offsets(text: str, quote: str, search_start_hint: int = 0) -> Optional[Tuple[int, int]]:
     """Locate exact start and end indices of `quote` inside `text`. Returns None if not found."""
     if not quote or not text:
@@ -49,8 +55,8 @@ def find_quote_offsets(text: str, quote: str, search_start_hint: int = 0) -> Opt
         if sub_match:
             s = offset_base + sub_match.start()
             raw_end = min(s + len(norm_quote), len(norm_text))
-            # Snap end offset to nearest word boundary to avoid slicing mid-grapheme
-            while raw_end < len(norm_text) and norm_text[raw_end].isalnum():
+            # Snap end offset to nearest word/grapheme boundary including Tamil combining marks
+            while raw_end < len(norm_text) and (norm_text[raw_end].isalnum() or _is_combining_or_mark(norm_text[raw_end])):
                 raw_end += 1
             return (s, raw_end)
 

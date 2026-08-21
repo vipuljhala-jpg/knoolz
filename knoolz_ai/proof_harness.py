@@ -1,9 +1,4 @@
-"""Seeded-Error Proof Test Harness (Section 4.4 & 11 in Architecture Spec).
-
-Plants 20 known errors (5 major: tense, name swap, POV break, agreement, timeline + 15 minor)
-in clean sample chapters in English and Tamil.
-Runs the analysis pipeline and asserts 100% catch rate on major errors as a release gate.
-"""
+import unicodedata
 from dataclasses import dataclass
 from typing import List, Dict, Any
 
@@ -74,12 +69,16 @@ def create_seeded_test_chapter(language: str = "en") -> tuple[Chapter, List[Dict
         return chapter, PLANTED_ERRORS_TA
 
     text = SAMPLE_CLEAN_ENGLISH_CHAPTER
-    text = text.replace("Arthur stepped onto the granite balcony", "Arthur steps onto the granite balcony")
-    text = text.replace("Arthur checked the fuel reservoir", "David checked the fuel reservoir")
-    text = text.replace("he held his lantern steady against the gale", "I held my lantern steady against the gale")
+    text = text.replace("Arthur stepped onto the granite balcony of the Blackwood Lighthouse.", "Arthur steps onto the granite  balcony of the blackwood Lighthouse.")
+    text = text.replace("Arthur checked the fuel reservoir and wiped grease from the primary reflector.", "David checked the fuel reservoir and wiped grease from the primary refelector.")
+    text = text.replace("he held his lantern steady against the gale.", "I held my lantern steady against the gale.")
     text = text.replace("The icy wind slashed at his weathered coat", "The icy wind slash at his weathered coat")
     text = text.replace("noting the time: exactly midnight.", "noting the time: exactly 6:00 AM in broad daylight.")
     text = text.replace("Everything was in order.", "Everything dont cant buyed wont be in  order the the refelector.")
+    text = text.replace("tended this flame alone.", "tended this flame alone .")
+    text = text.replace("clockwork ticked", "clockwork , ticked")
+    text = text.replace("mother's silver watch", "mother's silvr watch")
+    text = text.replace("pocket and drew", "pocket, and drew")
 
     chapter = Chapter(index=1, title="Chapter 1: Planted Errors Test", text=text)
     return chapter, PLANTED_ERRORS_EN
@@ -104,11 +103,11 @@ def run_proof_test(settings: RunSettings) -> Dict[str, Any]:
     major_errors = [e for e in planted if e["severity"] == "major"]
 
     for major in major_errors:
-        q = major["quote"].lower()
+        q = unicodedata.normalize("NFC", major["quote"]).lower()
         caught = any(
-            q in iss.get("quote", "").lower()
-            or q in iss.get("issue", "").lower()
-            or q in iss.get("message", "").lower()
+            q in unicodedata.normalize("NFC", iss.get("quote", "")).lower()
+            or q in unicodedata.normalize("NFC", iss.get("issue", "")).lower()
+            or q in unicodedata.normalize("NFC", iss.get("message", "")).lower()
             for iss in all_detected_issues
         )
         if caught:
@@ -117,11 +116,11 @@ def run_proof_test(settings: RunSettings) -> Dict[str, Any]:
     found_minor_count = 0
     minor_errors = [e for e in planted if e["severity"] == "minor"]
     for minor in minor_errors:
-        q = minor["quote"].lower()
+        q = unicodedata.normalize("NFC", minor["quote"]).lower()
         caught = any(
-            q in iss.get("quote", "").lower()
-            or q in iss.get("issue", "").lower()
-            or q in iss.get("message", "").lower()
+            q in unicodedata.normalize("NFC", iss.get("quote", "")).lower()
+            or q in unicodedata.normalize("NFC", iss.get("issue", "")).lower()
+            or q in unicodedata.normalize("NFC", iss.get("message", "")).lower()
             for iss in all_detected_issues
         )
         if caught:

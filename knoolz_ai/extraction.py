@@ -42,8 +42,17 @@ def unspace_text(text: str) -> str:
     """Fix PDF kerning-space destruction (e.g. 'A r t h u r  s t e p p e d')."""
     if not text:
         return ""
-    # Collapses single-spaced character sequences (e.g. "A r t h u r") into words
-    return re.sub(r"\b(?:[A-Za-z]\s+){3,}[A-Za-z]\b", lambda m: m.group(0).replace(" ", ""), text)
+    # Ratio guard: run unspacing only if single-spaced character density is high
+    matches = len(re.findall(r"\b[^\s]\s+[^\s]\b", text))
+    if matches / max(len(text), 1) < 0.05:
+        return text
+    lines = []
+    for line in text.split("\n"):
+        # Split on 2+ spaces (word boundaries in kerning-destroyed PDF text)
+        words = re.split(r"\s{2,}", line)
+        fixed_words = [w.replace(" ", "") if len(w.split()) > 2 else w for w in words]
+        lines.append(" ".join(fixed_words))
+    return "\n".join(lines)
 
 
 def extract_text(filename: str, data: bytes) -> str:
@@ -84,6 +93,11 @@ def extract_text(filename: str, data: bytes) -> str:
 
 def _extract_epub_text(data: bytes) -> str:
     """Extract and clean plain text from an EPUB binary buffer."""
+    import warnings
+    import ebooklib
+    from ebooklib import epub
+    from bs4 import BeautifulSoup
+
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         book = epub.read_epub(io.BytesIO(data))

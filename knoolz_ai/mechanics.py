@@ -13,7 +13,7 @@ Custom Dictionary Design (Requirement 6):
 """
 from dataclasses import dataclass
 import re
-from typing import List, Dict, Any, Set
+from typing import List, Dict, Any, Set, Tuple
 
 
 @dataclass
@@ -42,8 +42,6 @@ ENGLISH_MECHANICS_PATTERNS = [
      "Punctuation", "Missing apostrophe in contraction"),
     (re.compile(r"\b(buyed)\b", re.IGNORECASE), "bought",
      "Spelling", "Incorrect irregular past tense form"),
-    (re.compile(r"(\w+)\s{2,}(\w+)"), r"\1 \2",
-     "Formatting", "Multiple spaces between words"),
 ]
 
 
@@ -98,11 +96,13 @@ def _chunk_text_spans(text: str, max_chars: int = 15000) -> List[Tuple[int, str]
 
 def _derive_severity(match: dict, rule_cat: str) -> str:
     """Derive proper severity from LanguageTool rule issueType."""
-    issue_type = str(match.get("rule", {}).get("issueType", "")).upper()
-    cat_upper = rule_cat.upper()
-    if "TYPO" in issue_type or "SPELL" in issue_type or "MISSPELLING" in issue_type:
+    issue_type = str(match.get("rule", {}).get("issueType", "")).lower()
+    cat_lower = rule_cat.lower()
+    if issue_type == "misspelling" or "spell" in issue_type:
         return "Must fix"
-    if "GRAMMAR" in cat_upper or "AGREEMENT" in cat_upper or "TENSE" in cat_upper:
+    if issue_type == "typographical" or "formatting" in cat_lower or "typography" in cat_lower:
+        return "Polish"
+    if "grammar" in cat_lower or "agreement" in cat_lower or "tense" in cat_lower:
         return "Should fix"
     return "Polish"
 
@@ -280,7 +280,21 @@ def check_mechanics_local(
             auto_fixable=True, source="Rules Engine (Local)"
         ))
 
-    # 2. English specific contraction & irregular patterns
+    # 2. Duplicate words
+    for match in re.finditer(r"\b(\w+)\s+\1\b", text, re.IGNORECASE):
+        start, end = match.span()
+        quote = match.group(0)
+        word = match.group(1)
+        if _is_in_custom_dict(word, custom_dict):
+            continue
+        issues.append(MechanicalIssue(
+            start=start, end=end, quote=quote,
+            category="Spelling", severity="Should fix",
+            message=f"Duplicate word '{word}'", fix=word,
+            auto_fixable=True, source="Rules Engine (Local)"
+        ))
+
+    # 3. English specific contraction & irregular patterns
     if language in ["en", "auto"]:
         for pattern, fix_replacement, category, msg in ENGLISH_MECHANICS_PATTERNS:
             for match in pattern.finditer(text):
