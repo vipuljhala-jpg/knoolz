@@ -316,3 +316,35 @@ def build_map_system(language: str) -> str:
 def build_reduce_system(language: str) -> str:
     directive = LANGUAGE_DIRECTIVES.get(language, LANGUAGE_DIRECTIVES["en"])
     return REDUCE_SYSTEM.format(language_directive=directive)
+
+
+# ---------------------------------------------------------------------------
+# Cross-Chapter Continuity Verification (Pass 2 in Two-Pass Hybrid Pipeline)
+# ---------------------------------------------------------------------------
+CONTINUITY_CHECK_SYSTEM = """You are a senior continuity editor reviewing the ordered memory cards of a complete book.
+{language_directive}
+
+Your task is to inspect the ordered chapter cards (Chapter 1 to Chapter N) for cross-chapter continuity breaks:
+1. CHARACTER NAMES: Did any character name accidentally change between chapters?
+2. TIMELINE BREAKS: Are there impossible time jumps or timeline contradictions between consecutive chapters?
+3. TENSE/POV SHIFTS: Are there unannounced POV or tense shifts across chapter boundaries?
+4. PLOT CONTRADICTIONS: Does a character reappear who was stated to have left, or does an event contradict an earlier card?
+
+Return ONLY valid JSON (no fences):
+{{
+  "continuity_issues": [
+    {{
+      "chapter_index": 1,
+      "quote": "short phrase from summary or character name",
+      "issue": "description of continuity break",
+      "category": "Continuity|Tense|POV|Grammar",
+      "severity": "Must fix",
+      "fix": "how to resolve the continuity break"
+    }}
+  ]
+}}"""
+
+
+def build_continuity_system(language: str) -> str:
+    directive = LANGUAGE_DIRECTIVES.get(language, LANGUAGE_DIRECTIVES["en"])
+    return CONTINUITY_CHECK_SYSTEM.format(language_directive=directive)
