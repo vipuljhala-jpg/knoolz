@@ -292,6 +292,7 @@ if SS.analysis:
         selected_ch_idx = st.selectbox(
             "Select Chapter:", range(len(ch_titles)),
             format_func=lambda i: ch_titles[i],
+            key="selected_ch_idx_selectbox"
         )
         selected_ca = a.chapters[selected_ch_idx]
         ch_text = selected_ca.chapter.text
@@ -304,35 +305,46 @@ if SS.analysis:
                 "Category:",
                 ["Spelling", "Punctuation", "Grammar", "Word choice",
                  "Clarity", "Craft", "Continuity", "Formatting"],
-                default=["Grammar", "Craft", "Continuity"],
+                default=["Spelling", "Punctuation", "Grammar", "Formatting", "Craft", "Continuity"],
+                key="cat_filter_multiselect"
             )
         with col_f2:
             sev_filter = st.multiselect(
                 "Severity:",
                 ["Must fix", "Should fix", "Polish"],
-                default=["Must fix", "Should fix"],
+                default=["Must fix", "Should fix", "Polish"],
+                key="sev_filter_multiselect"
             )
         with col_f3:
             src_filter = st.multiselect(
                 "Source:",
                 ["Rules Engine", "AI (Gemini)"],
                 default=["Rules Engine", "AI (Gemini)"],
+                key="src_filter_multiselect"
             )
         with col_f4:
             conf_filter = st.multiselect(
                 "Confidence:",
                 ["High", "Medium", "Low"],
                 default=["High", "Medium", "Low"],
+                key="conf_filter_multiselect"
             )
 
-        filtered_issues = [
-            i for i in all_issues
+        filtered_issues = []
+        for i in all_issues:
+            cat = i.get("category", "Grammar")
+            sev = i.get("severity", "Should fix")
+            conf = i.get("confidence", "High")
+            src = i.get("source", "")
+            src_name = "Rules Engine" if ("Rules" in src or "LanguageTool" in src) else "AI (Gemini)"
+
             if (
-                i.get("category") in cat_filter
-                or i.get("severity") in sev_filter
-            )
-            and i.get("confidence", "High") in conf_filter
-        ]
+                (not cat_filter or cat in cat_filter)
+                and (not sev_filter or sev in sev_filter)
+                and (not conf_filter or conf in conf_filter)
+                and (not src_filter or src_name in src_filter)
+            ):
+                filtered_issues.append(i)
 
         # ---- Summary counts
         total_issues = len(all_issues)

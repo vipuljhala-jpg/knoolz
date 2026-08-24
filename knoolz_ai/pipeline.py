@@ -27,6 +27,14 @@ from .grouping import group_issues
 from .llm import LLMClient, CostLedger
 from . import prompts
 
+import logging
+logger = logging.getLogger("knoolz_ai.pipeline")
+if not logger.handlers:
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+
 # Chapters per parallel batch — large enough to save time, small enough
 # to keep cross-chapter continuity reasonable.
 PARALLEL_BATCH_SIZE = 3
@@ -339,7 +347,9 @@ def _run_two_pass_hybrid_map(
             progress(msg, frac)
 
     # ---- PASS 1: Parallel Chapter Processing -------------------------------
-    tick(f"Pass 1: Launching {n_total} chapters concurrently in parallel…", 0.05)
+    msg_start = f"Pass 1: Launching {n_total} chapters concurrently in parallel (workers={max_workers})…"
+    logger.info(msg_start)
+    tick(msg_start, 0.05)
     batch_results: dict[int, ChapterAnalysis] = {}
     futures = {}
 
@@ -361,16 +371,14 @@ def _run_two_pass_hybrid_map(
                 batch_results[ch.index] = ca
                 n_done += 1
                 cache_note = " (cached)" if was_cached else ""
-                tick(
-                    f"Pass 1: ✅ Ch {ch.index}: {ch.title}{cache_note}",
-                    0.05 + 0.65 * n_done / max(n_total, 1),
-                )
+                log_msg = f"Pass 1: ✅ Ch {ch.index}: {ch.title}{cache_note} completed ({n_done}/{n_total})"
+                logger.info(log_msg)
+                tick(log_msg, 0.05 + 0.65 * n_done / max(n_total, 1))
             except Exception as exc:
                 n_done += 1
-                tick(
-                    f"Pass 1: ❌ Ch {ch.index}: {ch.title} failed: {exc}",
-                    0.05 + 0.65 * n_done / max(n_total, 1),
-                )
+                log_msg = f"Pass 1: ❌ Ch {ch.index}: {ch.title} failed: {exc}"
+                logger.error(log_msg)
+                tick(log_msg, 0.05 + 0.65 * n_done / max(n_total, 1))
                 batch_results[ch.index] = ChapterAnalysis(
                     chapter=ch,
                     feedback={"all_issues": [], "error": str(exc)},
@@ -382,6 +390,7 @@ def _run_two_pass_hybrid_map(
     cards_so_far: list[dict] = [ca.card for ca in analyses]
 
     # ---- PASS 2: Sequential Continuity Verification ------------------------
+    logger.info("Pass 2: Verifying cross-chapter story continuity & card memory across memory cards…")
     tick("Pass 2: Verifying cross-chapter story continuity & card memory…", 0.75)
     if n_total > 1:
         client = LLMClient(settings, ledger)
@@ -390,6 +399,7 @@ def _run_two_pass_hybrid_map(
         try:
             cont_res = client.call_json("moderation", continuity_system, cards_user, max_tokens=4000)
             cont_issues = cont_res.get("continuity_issues", [])
+            logger.info(f"Pass 2: Found {len(cont_issues)} cross-chapter continuity issues.")
             for c_iss in cont_issues:
                 ch_idx = c_iss.get("chapter_index", 1)
                 if 1 <= ch_idx <= len(analyses):
@@ -401,9 +411,10 @@ def _run_two_pass_hybrid_map(
                         "severity": c_iss.get("severity", "Must fix"),
                         "fix": c_iss.get("fix", "Review story continuity.")
                     })
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning(f"Pass 2 continuity check skipped/failed: {exc}")
 
+    logger.info("Pass 2: Finalizing Trust Guard offset anchoring & schema harmonization…")
     tick("Pass 2: Finalizing Trust Guard offset anchoring & schema harmonization…", 0.80)
     from .anchoring import enforce_trust_guard
     for ca in analyses:
