@@ -347,13 +347,13 @@ def _run_two_pass_hybrid_map(
             progress(msg, frac)
 
     # ---- PASS 1: Parallel Chapter Processing -------------------------------
+    max_workers = min(max(n_total, 1), 10)
     msg_start = f"Pass 1: Launching {n_total} chapters concurrently in parallel (workers={max_workers})…"
     logger.info(msg_start)
     tick(msg_start, 0.05)
     batch_results: dict[int, ChapterAnalysis] = {}
     futures = {}
 
-    max_workers = min(n_total, 10)
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
         for ch in chapters:
             fut = pool.submit(
