@@ -36,7 +36,7 @@ LANGUAGE_DIRECTIVES = {
 # Craft rubric (developmental editor, not grammar checker)
 # ---------------------------------------------------------------------------
 CRAFT_RUBRIC = """
-CRAFT RUBRIC — evaluate like a professional developmental editor. Look for the
+CRAFT RUBRIC — evaluate like a practical developmental editor. Look for the
 gap between beginner and professional craft:
 1. SHOW, DON'T TELL — emotion shown through action/sensation, not announced.
 2. SCENE STRUCTURE — each scene has a goal, tension, and a change.
@@ -48,6 +48,12 @@ gap between beginner and professional craft:
 8. SENSORY GROUNDING — anchored in specific, concrete detail.
 9. VOICE — strengthen the author's own voice; never replace it with a generic one.
 Adapt expectations to the manuscript's genre.
+
+SIMPLICITY RULE — CRITICAL:
+The author's sentence complexity and vocabulary level set the ceiling.
+Do NOT introduce longer sentences, literary flourishes, elevated vocabulary,
+or layered imagery that the author did not already use. A fix must be simpler
+or equally simple — never more complex — than the original.
 """
 
 # ---------------------------------------------------------------------------
@@ -60,39 +66,42 @@ the manuscript's language:
 - "quote": the exact passage from the chapter (max 40 words).
 - "principle": the craft principle in a few words (e.g. "Show, don't tell").
 - "why": one plain sentence on why this weakens the passage here.
-- "technique": the SPECIFIC, REUSABLE writing move the author should learn and
-  apply. Must be concrete and teachable — a lesson they can use on their NEXT
-  page. Good: "replace the named emotion with a physical action that implies
-  it"; "add one concrete sensory detail (sound, smell, texture)"; "cut the
-  explaining clause and let the image carry the meaning"; "give a gesture
-  instead of stating the feeling". Bad (too vague): "make it better", "add more
-  detail".
-- "improved_version": the SAME passage rewritten to APPLY the technique with real
-  editorial skill. It must be a clear craft UPGRADE.
+- "technique": the SPECIFIC, REUSABLE writing move the author should learn.
+  Must be concrete and teachable. Good: "replace the named emotion with a
+  physical action that implies it"; "cut the explaining clause and let the
+  image carry the meaning"; "give a gesture instead of stating the feeling".
+  Bad (too vague): "make it better", "add more detail".
+- "improved_version": the SAME passage rewritten to apply the technique.
 - "severity": "high" | "medium" | "polish".
 
-TWO HARD RULES for "improved_version" — BOTH must hold, no exceptions:
+THREE HARD RULES for "improved_version" — ALL must hold, no exceptions:
 
-  RULE A — NO PARAPHRASE. It must demonstrate the "technique", not reshuffle
-  words or swap synonyms. Test: "Does this teach a concrete craft move a new
-  author can reuse?" If the only change is word order/vocabulary, it FAILED —
-  rewrite until it reads the way a professional editor's version reads next to a
-  beginner's.
+  RULE A — MATCH THE AUTHOR'S SIMPLICITY. The rewrite must use the same
+  sentence length, vocabulary level, and tone as the original. Do NOT add
+  literary flourishes, poetic imagery, elevated words, or complex sentence
+  structures that were not already in the author's passage. If the author
+  writes in short, plain sentences — the fix must also be short and plain.
+  Test: "Would the author recognise this as their own voice, just cleaner?"
+  If the answer is no, simplify until it is.
 
-  RULE B — PLOT FIDELITY. Improve only HOW it is written, never WHAT happens.
-  Keep every character, action, object and fact from the quote and its
-  surrounding chapter context (e.g. if "the boy" is in the passage, the boy
-  stays). You MAY add craft texture (a sensory detail, a gesture, an
-  implication); you may NOT add a new plot event, character, or setting, or
-  contradict the chapter.
+  RULE B — APPLY THE TECHNIQUE, NOT A STYLE UPGRADE. The change must
+  demonstrate the specific craft move named in "technique". Swapping plain
+  words for fancy ones is NOT a craft fix — it is a style imposition.
+  The goal is clarity and impact, not impressiveness.
 
-If — and only if — a passage genuinely cannot be improved without inventing
-story content, set "improved_version" to "" and put the actionable lesson in
-"technique" as a direction. A faithful direction beats an invented rewrite.
+  RULE C — PLOT FIDELITY. Improve only HOW it is written, never WHAT happens.
+  Keep every character, action, object and fact from the quote. You MAY add
+  one small concrete detail (a gesture, a sound) only if it fits naturally
+  at the author's existing complexity level. You may NOT add new plot events,
+  characters, or settings, or contradict the chapter.
 
-Prioritize like a real editor: at most 5 craft suggestions per chapter — the
-ones that most affect whether a publisher keeps reading. Always include 1-3
-genuine strengths. Encouraging-coach tone throughout.
+If a passage genuinely cannot be improved without inventing story content,
+set "improved_version" to "" and put the actionable lesson in "technique".
+A clear direction beats a forced rewrite.
+
+At most 5 craft suggestions per chapter — the ones that most affect whether
+a reader keeps reading. Always include 1-3 genuine strengths.
+Encouraging-coach tone throughout.
 """
 
 # ---------------------------------------------------------------------------
@@ -190,6 +199,8 @@ say nothing about them, and analyze normally.
 CONTEXT FOR IMPROVEMENTS: You have the FULL chapter below. Use the surrounding
 text so every "improved_version" stays faithful to nearby facts (a character who
 just left, an object in the scene) — never contradict or drop them.
+Match the author's own sentence length and vocabulary — do not elevate their
+style. A simpler, cleaner version of their own voice is always the goal.
 
 Return ONLY valid JSON (no markdown fences), exactly:
 {{
