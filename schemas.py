@@ -171,3 +171,18 @@ class PacingReportResponse(BaseModel):
     total_words: int
     chapter_count: int
     chapters: List[ChapterPacingItem]
+
+
+# ---------------------------------------------------------------- Apply Fixes Models
+class ApplyFixesRequest(BaseModel):
+    manuscript_id: str = Field(..., description="Manuscript ID returned from /upload")
+    chapter_index: int = Field(1, description="1-indexed chapter position")
+
+
+class ApplyFixesResponse(BaseModel):
+    manuscript_id: str
+    chapter_index: int
+    original_word_count: int
+    fixed_word_count: int
+    fixes_applied_count: int
+    fixed_text: str

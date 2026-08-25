@@ -41,7 +41,9 @@ from schemas import (
     PublisherDiscoveryItem,
     PublisherDiscoveryResponse,
     ChapterPacingItem,
-    PacingReportResponse
+    PacingReportResponse,
+    ApplyFixesRequest,
+    ApplyFixesResponse
 )
 
 app = FastAPI(
@@ -349,6 +351,45 @@ def get_grammar_suggestions(manuscript_id: str):
     return GrammarSuggestionsResponse(
         manuscript_id=manuscript_id,
         chapters=chapter_suggestions
+    )
+
+
+# ---------------------------------------------------------------- 5b. One-Click Fixes Endpoint
+@app.post("/api/v1/analysis/apply-fixes", response_model=ApplyFixesResponse, tags=["Analysis"])
+def apply_chapter_fixes(payload: ApplyFixesRequest):
+    """Apply auto-fixable mechanical corrections to a specific chapter's text."""
+    session = MANUSCRIPT_STORE.get(payload.manuscript_id)
+    if not session or not session.get("analysis_result"):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Manuscript session '{payload.manuscript_id}' or analysis result not found."
+        )
+
+    ar = session["analysis_result"]
+    target_ca = None
+    for ca in ar.chapters:
+        if ca.chapter.index == payload.chapter_index:
+            target_ca = ca
+            break
+
+    if not target_ca:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Chapter index {payload.chapter_index} not found in manuscript."
+        )
+
+    from knoolz_ai.mechanics import apply_one_click_fixes
+    ch_text = target_ca.chapter.text
+    all_issues = target_ca.feedback.get("all_issues", [])
+    fixed_text, n_applied = apply_one_click_fixes(ch_text, all_issues)
+
+    return ApplyFixesResponse(
+        manuscript_id=payload.manuscript_id,
+        chapter_index=payload.chapter_index,
+        original_word_count=len(ch_text.split()),
+        fixed_word_count=len(fixed_text.split()),
+        fixes_applied_count=n_applied,
+        fixed_text=fixed_text
     )
 
 
