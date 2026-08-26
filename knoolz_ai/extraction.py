@@ -137,28 +137,20 @@ def clean_text(raw: str) -> str:
 def split_chapters(text: str) -> list[Chapter]:
     """Split on detected headings; fall back to numeric headings, then chunks.
 
-    Guards against over-splitting: if heading detection produces many tiny
-    fragments (avg < 300 words), it's almost certainly matching list items or
-    verse numbers, not chapters — so we fall back to fixed-size chunking.
+    Guards against over-splitting while preserving valid short story collections.
     """
     matches = list(_HEADING_RE.finditer(text))
 
-    # If explicit markers are too few, try standalone numeric headings — but
-    # only accept them if they yield reasonable chapter sizes.
+    # If explicit markers are too few, try standalone numeric headings
     if len(matches) < 2:
         num_matches = list(_NUMERIC_HEADING_RE.finditer(text))
-        if 2 <= len(num_matches) <= 60:
-            total_words = len(text.split())
-            if total_words / max(len(num_matches), 1) >= 400:  # sane avg size
-                matches = num_matches
+        if 2 <= len(num_matches) <= 150:
+            matches = num_matches
 
     chapters = _build_from_matches(text, matches) if len(matches) >= 2 else []
 
-    # Guard: absurd over-split (many tiny pieces) => not real chapters.
-    if chapters:
-        avg = sum(c.word_count for c in chapters) / len(chapters)
-        if len(chapters) > 40 and avg < 300:
-            chapters = []  # fall through to chunking
+    # Remove empty or tiny TOC artifact fragments (< 10 words)
+    chapters = [c for c in chapters if c.word_count >= 10 or len(chapters) <= 2]
 
     if not chapters:
         chapters = _chunk_by_words(text)
