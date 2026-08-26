@@ -62,7 +62,7 @@ SCORE_DIMENSIONS = [
     "overall",
 ]
 
-MAX_CHAPTER_WORDS = 6000          # hard ceiling per map call
+MAX_CHAPTER_WORDS = 3500          # hard ceiling per map call to prevent worker thread stalls
 SCENE_CHUNK_WORDS = 1500          # scene-sized chunking for critical error pass
 FALLBACK_CHUNK_WORDS = 2500       # when no chapter headings are found
 DIGEST_MAX_CARDS = 40             # cap story-so-far size

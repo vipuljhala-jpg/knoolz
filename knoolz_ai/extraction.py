@@ -23,10 +23,11 @@ class Chapter:
 # Regex sub-pattern for matching digits, Roman numerals, or spelled-out English word numbers
 _WORD_NUMS = r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|\d+|[ivxlc]+)(?:[\s-](?:one|two|three|four|five|six|seven|eight|nine|ten))*"
 
-# English + Tamil chapter heading patterns.
+# English + Tamil chapter heading patterns (including short-story list patterns e.g. '1) காசி', '1. கதை').
 _HEADING_RE = re.compile(
     rf"^\s*(chapter\s+{_WORD_NUMS}|"
-    r"அத்தியாயம்\s*[-–]?\s*\d*|இயல்\s*\d+|பகுதி\s*\d+|"
+    r"அத்தியாயம்\s*[-–]?\s*\d*|இயல்\s*\d+|பகுதி\s*\d+|சிறுகதை\s*\d+|கதை\s*\d+|"
+    r"\d{1,3}\s*[\)\.-]\s+[^\n]+|"
     rf"part\s+{_WORD_NUMS}|section\s+{_WORD_NUMS}|"
     r"prologue|epilogue|முன்னுரை|முடிவுரை)\b.*$",
     re.IGNORECASE | re.MULTILINE,
